@@ -1,0 +1,1314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Fundoscopy Reference & Learning Tool</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+    body { font-family: 'Inter', sans-serif; }
+    .annotation-canvas { cursor: crosshair; }
+    .image-container { position: relative; }
+    .label-overlay {
+      position: absolute;
+      pointer-events: none;
+    }
+    .label-line {
+      stroke: #ef4444;
+      stroke-width: 2;
+    }
+    .label-dot {
+      fill: #ef4444;
+    }
+    .label-text {
+      background: rgba(0,0,0,0.8);
+      color: white;
+      padding: 4px 8px;
+      border-radius: 4px;
+      font-size: 12px;
+      white-space: nowrap;
+    }
+  </style>
+</head>
+<body class="bg-gray-900 text-white min-h-screen">
+  <div id="root"></div>
+  
+  <script type="text/babel">
+    const { useState, useEffect, useRef, useCallback } = React;
+
+    // Image data organized by condition with labels
+    const conditionData = {
+      normal: {
+        name: "Normal Fundus",
+        description: "Healthy retinal anatomy with clear visualization of key structures",
+        color: "from-green-500 to-emerald-600",
+        images: [
+          {
+            src: "images/slide-03.jpg",
+            labels: [
+              { x: 72, y: 48, text: "Optic Disc", labelX: 85, labelY: 35 },
+              { x: 45, y: 42, text: "Macula/Fovea", labelX: 30, labelY: 30 },
+              { x: 60, y: 65, text: "Retinal Vessels", labelX: 75, labelY: 75 }
+            ]
+          },
+          {
+            src: "images/slide-13.jpg",
+            labels: [
+              { x: 32, y: 40, text: "Optic Cup", labelX: 15, labelY: 30 },
+              { x: 32, y: 50, text: "Optic Disc", labelX: 15, labelY: 60 },
+              { x: 62, y: 38, text: "Fovea", labelX: 75, labelY: 30 },
+              { x: 50, y: 70, text: "Artery (narrower)", labelX: 35, labelY: 80 },
+              { x: 40, y: 75, text: "Vein (wider)", labelX: 25, labelY: 85 }
+            ]
+          },
+          {
+            src: "images/slide-71.jpg",
+            labels: [
+              { x: 70, y: 45, text: "Optic Disc", labelX: 82, labelY: 35 },
+              { x: 42, y: 38, text: "Macula", labelX: 28, labelY: 28 }
+            ]
+          }
+        ]
+      },
+      crvo: {
+        name: "CRVO",
+        fullName: "Central Retinal Vein Occlusion",
+        description: "\"Blood and Thunder\" appearance - diffuse hemorrhages throughout all quadrants",
+        color: "from-red-600 to-rose-700",
+        images: [
+          {
+            src: "images/slide-07.jpg",
+            labels: [
+              { x: 50, y: 40, text: "Diffuse Hemorrhages", labelX: 70, labelY: 25 },
+              { x: 70, y: 50, text: "Dilated Tortuous Veins", labelX: 85, labelY: 40 },
+              { x: 40, y: 60, text: "Disc Edema", labelX: 20, labelY: 70 }
+            ]
+          },
+          {
+            src: "images/slide-14.jpg",
+            labels: [
+              { x: 50, y: 35, text: "\"Blood & Thunder\"", labelX: 65, labelY: 20 },
+              { x: 30, y: 50, text: "Flame Hemorrhages", labelX: 12, labelY: 40 }
+            ]
+          },
+          {
+            src: "images/slide-15.jpg",
+            labels: [
+              { x: 50, y: 45, text: "Extensive Hemorrhage", labelX: 70, labelY: 30 },
+              { x: 65, y: 55, text: "Swollen Disc", labelX: 80, labelY: 65 }
+            ]
+          },
+          {
+            src: "images/slide-16.jpg",
+            labels: [
+              { x: 45, y: 40, text: "Hemorrhages", labelX: 25, labelY: 25 },
+              { x: 70, y: 50, text: "Cotton Wool Spots", labelX: 85, labelY: 40 }
+            ]
+          },
+          {
+            src: "images/slide-17.jpg",
+            labels: [
+              { x: 50, y: 45, text: "Branch Vein Occlusion", labelX: 70, labelY: 30 },
+              { x: 35, y: 60, text: "Sectoral Hemorrhage", labelX: 15, labelY: 70 }
+            ]
+          },
+          {
+            src: "images/slide-68.jpg",
+            labels: [
+              { x: 50, y: 50, text: "Severe CRVO", labelX: 70, labelY: 35 },
+              { x: 40, y: 60, text: "Macular Involvement", labelX: 20, labelY: 70 }
+            ]
+          }
+        ]
+      },
+      crao: {
+        name: "CRAO",
+        fullName: "Central Retinal Artery Occlusion",
+        description: "Cherry red spot at macula with pale/white retina - ophthalmologic emergency",
+        color: "from-orange-500 to-red-600",
+        images: [
+          {
+            src: "images/slide-04.jpg",
+            labels: [
+              { x: 45, y: 45, text: "Cherry Red Spot", labelX: 25, labelY: 30 },
+              { x: 60, y: 55, text: "Pale Retina", labelX: 75, labelY: 65 }
+            ]
+          },
+          {
+            src: "images/slide-18.jpg",
+            labels: [
+              { x: 35, y: 40, text: "Cherry Red Macula", labelX: 15, labelY: 25 },
+              { x: 65, y: 50, text: "Retinal Whitening", labelX: 80, labelY: 40 },
+              { x: 75, y: 60, text: "Attenuated Arteries", labelX: 85, labelY: 70 }
+            ]
+          },
+          {
+            src: "images/slide-19.jpg",
+            labels: [
+              { x: 55, y: 45, text: "Cherry Red Spot", labelX: 70, labelY: 30 },
+              { x: 35, y: 55, text: "Ischemic Retina", labelX: 15, labelY: 65 }
+            ]
+          },
+          {
+            src: "images/slide-20.jpg",
+            labels: [
+              { x: 48, y: 48, text: "Classic Cherry Red", labelX: 65, labelY: 35 },
+              { x: 30, y: 40, text: "Disc Pallor", labelX: 12, labelY: 30 }
+            ]
+          },
+          {
+            src: "images/slide-21.jpg",
+            labels: [
+              { x: 50, y: 45, text: "Cilioretinal Sparing", labelX: 68, labelY: 30 }
+            ]
+          }
+        ]
+      },
+      retinal_detachment: {
+        name: "Retinal Detachment",
+        description: "Separation of neurosensory retina from RPE - surgical emergency",
+        color: "from-purple-500 to-violet-600",
+        images: [
+          {
+            src: "images/slide-22.jpg",
+            labels: [
+              { x: 45, y: 35, text: "Elevated Retina", labelX: 25, labelY: 20 },
+              { x: 65, y: 55, text: "Subretinal Fluid", labelX: 80, labelY: 65 }
+            ]
+          },
+          {
+            src: "images/slide-23.jpg",
+            labels: [
+              { x: 50, y: 40, text: "Bullous Detachment", labelX: 70, labelY: 25 },
+              { x: 40, y: 60, text: "Corrugated Retina", labelX: 20, labelY: 70 }
+            ]
+          },
+          {
+            src: "images/slide-24.jpg",
+            labels: [
+              { x: 55, y: 45, text: "Retinal Tear", labelX: 72, labelY: 30 },
+              { x: 35, y: 55, text: "Detached Retina", labelX: 15, labelY: 65 }
+            ]
+          },
+          {
+            src: "images/slide-70.jpg",
+            labels: [
+              { x: 50, y: 45, text: "Macula-on Detachment", labelX: 70, labelY: 30 }
+            ]
+          }
+        ]
+      },
+      vitreous_detachment: {
+        name: "Vitreous Detachment",
+        description: "Posterior vitreous separation - common cause of floaters",
+        color: "from-cyan-500 to-blue-600",
+        images: [
+          {
+            src: "images/slide-05.jpg",
+            labels: [
+              { x: 45, y: 45, text: "Weiss Ring", labelX: 25, labelY: 30 },
+              { x: 60, y: 55, text: "Detached Vitreous", labelX: 75, labelY: 65 }
+            ]
+          },
+          {
+            src: "images/slide-25.jpg",
+            labels: [
+              { x: 50, y: 35, text: "Posterior Hyaloid", labelX: 70, labelY: 22 },
+              { x: 40, y: 55, text: "Vitreous Separation", labelX: 20, labelY: 65 }
+            ]
+          },
+          {
+            src: "images/slide-26.jpg",
+            labels: [
+              { x: 50, y: 45, text: "PVD on Fundus", labelX: 70, labelY: 30 }
+            ]
+          },
+          {
+            src: "images/slide-29.jpg",
+            labels: [
+              { x: 45, y: 40, text: "Vitreous Opacity", labelX: 25, labelY: 25 }
+            ]
+          },
+          {
+            src: "images/slide-30.jpg",
+            labels: [
+              { x: 50, y: 45, text: "Epiretinal Membrane", labelX: 70, labelY: 30 },
+              { x: 35, y: 55, text: "Vitreous Strands", labelX: 15, labelY: 65 }
+            ]
+          }
+        ]
+      },
+      vitreous_hemorrhage: {
+        name: "Vitreous Hemorrhage",
+        description: "Blood in vitreous cavity obscuring fundus view",
+        color: "from-red-700 to-rose-800",
+        images: [
+          {
+            src: "images/slide-08.jpg",
+            labels: [
+              { x: 50, y: 55, text: "Subhyaloid Blood", labelX: 70, labelY: 65 },
+              { x: 40, y: 40, text: "Boat-shaped Hemorrhage", labelX: 20, labelY: 25 }
+            ]
+          },
+          {
+            src: "images/slide-31.jpg",
+            labels: [
+              { x: 35, y: 55, text: "Preretinal Hemorrhage", labelX: 15, labelY: 65 },
+              { x: 55, y: 40, text: "Layered Blood", labelX: 72, labelY: 28 }
+            ]
+          },
+          {
+            src: "images/slide-32.jpg",
+            labels: [
+              { x: 50, y: 50, text: "Dispersed VH", labelX: 70, labelY: 35 }
+            ]
+          },
+          {
+            src: "images/slide-33.jpg",
+            labels: [
+              { x: 50, y: 45, text: "Obscured View", labelX: 70, labelY: 30 },
+              { x: 35, y: 60, text: "Dense Hemorrhage", labelX: 15, labelY: 70 }
+            ]
+          },
+          {
+            src: "images/slide-37.jpg",
+            labels: [
+              { x: 55, y: 55, text: "Subhyaloid Hemorrhage", labelX: 75, labelY: 68 }
+            ]
+          },
+          {
+            src: "images/slide-38.jpg",
+            labels: [
+              { x: 50, y: 50, text: "Large Macular Hemorrhage", labelX: 72, labelY: 35 }
+            ]
+          }
+        ]
+      },
+      diabetic_retinopathy: {
+        name: "Diabetic Retinopathy",
+        description: "Microvascular complications of diabetes - microaneurysms, hemorrhages, exudates",
+        color: "from-amber-500 to-orange-600",
+        images: [
+          {
+            src: "images/slide-09.jpg",
+            labels: [
+              { x: 65, y: 35, text: "Hard Exudates", labelX: 80, labelY: 22 },
+              { x: 35, y: 50, text: "Microaneurysms", labelX: 15, labelY: 40 }
+            ]
+          },
+          {
+            src: "images/slide-34.jpg",
+            labels: [
+              { x: 45, y: 35, text: "Hard Exudates", labelX: 25, labelY: 20 },
+              { x: 65, y: 55, text: "Dot Hemorrhages", labelX: 80, labelY: 65 }
+            ]
+          },
+          {
+            src: "images/slide-35.jpg",
+            labels: [
+              { x: 30, y: 40, text: "Preretinal Hemorrhage", labelX: 10, labelY: 25 },
+              { x: 55, y: 50, text: "Neovascularization", labelX: 72, labelY: 40 }
+            ]
+          },
+          {
+            src: "images/slide-40.jpg",
+            labels: [
+              { x: 30, y: 35, text: "Microaneurysms", labelX: 10, labelY: 22 },
+              { x: 50, y: 55, text: "Hemorrhages", labelX: 68, labelY: 65 },
+              { x: 45, y: 70, text: "Hard Exudates", labelX: 25, labelY: 80 }
+            ]
+          },
+          {
+            src: "images/slide-41.jpg",
+            labels: [
+              { x: 35, y: 35, text: "Blot Hemorrhage", labelX: 15, labelY: 22 },
+              { x: 55, y: 50, text: "Cotton Wool Spots", labelX: 72, labelY: 40 },
+              { x: 45, y: 70, text: "NVD (Neovascularization)", labelX: 25, labelY: 82 }
+            ]
+          },
+          {
+            src: "images/slide-42.jpg",
+            labels: [
+              { x: 50, y: 45, text: "Severe PDR", labelX: 70, labelY: 30 },
+              { x: 35, y: 60, text: "Extensive Exudates", labelX: 15, labelY: 70 }
+            ]
+          },
+          {
+            src: "images/slide-43.jpg",
+            labels: [
+              { x: 50, y: 45, text: "Mild NPDR", labelX: 70, labelY: 30 },
+              { x: 35, y: 55, text: "Scattered Hemorrhages", labelX: 12, labelY: 65 }
+            ]
+          },
+          {
+            src: "images/slide-44.jpg",
+            labels: [
+              { x: 65, y: 35, text: "Circinate Exudates", labelX: 80, labelY: 22 }
+            ]
+          },
+          {
+            src: "images/slide-46.jpg",
+            labels: [
+              { x: 45, y: 45, text: "NVD at Disc", labelX: 25, labelY: 30 }
+            ]
+          },
+          {
+            src: "images/slide-47.jpg",
+            labels: [
+              { x: 50, y: 45, text: "NVE", labelX: 70, labelY: 30 }
+            ]
+          }
+        ]
+      },
+      hypertensive_retinopathy: {
+        name: "Hypertensive Retinopathy",
+        description: "Retinal changes from chronic hypertension - AV nicking, copper wiring, cotton wool spots",
+        color: "from-blue-600 to-indigo-700",
+        images: [
+          {
+            src: "images/slide-49.jpg",
+            labels: [
+              { x: 35, y: 30, text: "AV Nicking", labelX: 15, labelY: 18 },
+              { x: 55, y: 40, text: "Cotton Wool Spot", labelX: 72, labelY: 28 },
+              { x: 45, y: 55, text: "Arteriolar Narrowing", labelX: 62, labelY: 65 },
+              { x: 30, y: 50, text: "Hard Exudates", labelX: 10, labelY: 60 }
+            ]
+          },
+          {
+            src: "images/slide-50.jpg",
+            labels: [
+              { x: 50, y: 45, text: "Disc Swelling", labelX: 68, labelY: 32 },
+              { x: 35, y: 55, text: "Cotton Wool Spots", labelX: 15, labelY: 65 }
+            ]
+          },
+          {
+            src: "images/slide-51.jpg",
+            labels: [
+              { x: 50, y: 45, text: "AV Nicking", labelX: 70, labelY: 30 }
+            ]
+          },
+          {
+            src: "images/slide-52.jpg",
+            labels: [
+              { x: 50, y: 50, text: "Copper Wiring", labelX: 70, labelY: 38 }
+            ]
+          },
+          {
+            src: "images/slide-53.jpg",
+            labels: [
+              { x: 50, y: 45, text: "Cotton Wool Spots", labelX: 70, labelY: 30 },
+              { x: 35, y: 55, text: "Flame Hemorrhages", labelX: 15, labelY: 65 }
+            ]
+          },
+          {
+            src: "images/slide-54.jpg",
+            labels: [
+              { x: 45, y: 55, text: "Cotton Wool Spots", labelX: 25, labelY: 68 }
+            ]
+          },
+          {
+            src: "images/slide-55.jpg",
+            labels: [
+              { x: 50, y: 45, text: "Grade 4 HTN Retinopathy", labelX: 70, labelY: 30 },
+              { x: 35, y: 55, text: "Papilledema", labelX: 15, labelY: 65 }
+            ]
+          },
+          {
+            src: "images/slide-56.jpg",
+            labels: [
+              { x: 50, y: 45, text: "Severe CWS", labelX: 70, labelY: 30 }
+            ]
+          }
+        ]
+      },
+      papilledema: {
+        name: "Papilledema",
+        description: "Optic disc swelling from increased intracranial pressure - bilateral, blurred margins",
+        color: "from-pink-500 to-rose-600",
+        images: [
+          {
+            src: "images/slide-06.jpg",
+            labels: [
+              { x: 50, y: 45, text: "Macular Star", labelX: 70, labelY: 30 },
+              { x: 35, y: 55, text: "Disc Swelling", labelX: 15, labelY: 65 }
+            ]
+          },
+          {
+            src: "images/slide-57.jpg",
+            labels: [
+              { x: 35, y: 60, text: "Normal Disc", labelX: 15, labelY: 72 },
+              { x: 35, y: 35, text: "Papilledema", labelX: 15, labelY: 22 }
+            ]
+          },
+          {
+            src: "images/slide-58.jpg",
+            labels: [
+              { x: 55, y: 45, text: "Blurred Disc Margins", labelX: 72, labelY: 30 },
+              { x: 40, y: 55, text: "Disc Hyperemia", labelX: 20, labelY: 65 }
+            ]
+          },
+          {
+            src: "images/slide-59.jpg",
+            labels: [
+              { x: 60, y: 40, text: "Elevated Disc", labelX: 78, labelY: 28 },
+              { x: 40, y: 55, text: "Peripapillary Edema", labelX: 18, labelY: 65 }
+            ]
+          },
+          {
+            src: "images/slide-60.jpg",
+            labels: [
+              { x: 45, y: 45, text: "Macular Star", labelX: 25, labelY: 32 },
+              { x: 55, y: 55, text: "Disc Edema", labelX: 72, labelY: 65 }
+            ]
+          },
+          {
+            src: "images/slide-61.jpg",
+            labels: [
+              { x: 55, y: 45, text: "Disc Swelling", labelX: 72, labelY: 30 }
+            ]
+          },
+          {
+            src: "images/slide-64.jpg",
+            labels: [
+              { x: 50, y: 45, text: "Venous Engorgement", labelX: 70, labelY: 30 }
+            ]
+          },
+          {
+            src: "images/slide-66.jpg",
+            labels: [
+              { x: 50, y: 50, text: "Chronic Papilledema", labelX: 70, labelY: 38 }
+            ]
+          },
+          {
+            src: "images/slide-67.jpg",
+            labels: [
+              { x: 50, y: 50, text: "Elevated Cup", labelX: 70, labelY: 38 }
+            ]
+          }
+        ]
+      }
+    };
+
+    // Navigation Component
+    const Navigation = ({ currentView, setCurrentView, setSelectedCondition }) => (
+      <nav className="bg-gray-800 border-b border-gray-700 sticky top-0 z-50">
+        <div className="max-w-7xl mx-auto px-4">
+          <div className="flex items-center justify-between h-16">
+            <button 
+              onClick={() => { setCurrentView('home'); setSelectedCondition(null); }}
+              className="flex items-center space-x-2 hover:opacity-80 transition"
+            >
+              <svg className="w-8 h-8 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+              </svg>
+              <span className="text-xl font-bold text-white">FundoScope</span>
+            </button>
+            
+            <div className="flex space-x-1">
+              {['home', 'quiz', 'upload', 'myImages'].map((view) => (
+                <button
+                  key={view}
+                  onClick={() => setCurrentView(view)}
+                  className={`px-4 py-2 rounded-lg text-sm font-medium transition ${
+                    currentView === view 
+                      ? 'bg-blue-600 text-white' 
+                      : 'text-gray-300 hover:bg-gray-700'
+                  }`}
+                >
+                  {view === 'home' ? 'Conditions' : 
+                   view === 'quiz' ? 'Quiz' : 
+                   view === 'upload' ? 'Upload' : 'My Images'}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      </nav>
+    );
+
+    // Home View - Condition Cards
+    const HomeView = ({ setSelectedCondition, setCurrentView }) => (
+      <div className="max-w-7xl mx-auto px-4 py-8">
+        <div className="text-center mb-10">
+          <h1 className="text-4xl font-bold mb-3">Fundoscopy Reference</h1>
+          <p className="text-gray-400 text-lg">Select a condition to view reference images and key findings</p>
+        </div>
+        
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          {Object.entries(conditionData).map(([key, condition]) => (
+            <button
+              key={key}
+              onClick={() => { setSelectedCondition(key); setCurrentView('detail'); }}
+              className={`bg-gradient-to-br ${condition.color} p-6 rounded-2xl text-left hover:scale-105 transition-all duration-300 shadow-lg hover:shadow-2xl`}
+            >
+              <h3 className="text-2xl font-bold mb-2">{condition.name}</h3>
+              {condition.fullName && (
+                <p className="text-sm opacity-90 mb-2">{condition.fullName}</p>
+              )}
+              <p className="text-sm opacity-80 line-clamp-2">{condition.description}</p>
+              <div className="mt-4 flex items-center text-sm">
+                <span className="bg-white/20 px-3 py-1 rounded-full">
+                  {condition.images.length} images
+                </span>
+              </div>
+            </button>
+          ))}
+        </div>
+      </div>
+    );
+
+    // Label Overlay Component
+    const LabelOverlay = ({ labels, showLabels, containerRef }) => {
+      if (!showLabels || !labels || labels.length === 0) return null;
+      
+      return (
+        <svg className="absolute inset-0 w-full h-full pointer-events-none" style={{ zIndex: 10 }}>
+          {labels.map((label, idx) => (
+            <g key={idx}>
+              <line
+                x1={`${label.x}%`}
+                y1={`${label.y}%`}
+                x2={`${label.labelX}%`}
+                y2={`${label.labelY}%`}
+                className="label-line"
+              />
+              <circle
+                cx={`${label.x}%`}
+                cy={`${label.y}%`}
+                r="6"
+                className="label-dot"
+              />
+              <foreignObject
+                x={`${label.labelX}%`}
+                y={`${label.labelY}%`}
+                width="150"
+                height="30"
+                style={{ overflow: 'visible' }}
+              >
+                <div className="label-text inline-block transform -translate-x-1/2 -translate-y-1/2">
+                  {label.text}
+                </div>
+              </foreignObject>
+            </g>
+          ))}
+        </svg>
+      );
+    };
+
+    // Detail View - Individual Condition
+    const DetailView = ({ conditionKey, setCurrentView, setSelectedCondition }) => {
+      const [currentImageIndex, setCurrentImageIndex] = useState(0);
+      const [showLabels, setShowLabels] = useState(true);
+      const condition = conditionData[conditionKey];
+      
+      if (!condition) return null;
+      
+      const currentImage = condition.images[currentImageIndex];
+      
+      return (
+        <div className="max-w-6xl mx-auto px-4 py-6">
+          <button
+            onClick={() => { setCurrentView('home'); setSelectedCondition(null); }}
+            className="flex items-center text-gray-400 hover:text-white mb-6 transition"
+          >
+            <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+            </svg>
+            Back to Conditions
+          </button>
+          
+          <div className={`bg-gradient-to-r ${condition.color} p-6 rounded-2xl mb-6`}>
+            <h1 className="text-3xl font-bold">{condition.name}</h1>
+            {condition.fullName && <p className="text-lg opacity-90">{condition.fullName}</p>}
+            <p className="mt-2 opacity-80">{condition.description}</p>
+          </div>
+          
+          <div className="bg-gray-800 rounded-2xl overflow-hidden">
+            <div className="p-4 border-b border-gray-700 flex items-center justify-between">
+              <div className="flex items-center space-x-4">
+                <span className="text-gray-400">
+                  Image {currentImageIndex + 1} of {condition.images.length}
+                </span>
+                <button
+                  onClick={() => setShowLabels(!showLabels)}
+                  className={`px-4 py-2 rounded-lg text-sm font-medium transition ${
+                    showLabels ? 'bg-red-600 text-white' : 'bg-gray-700 text-gray-300'
+                  }`}
+                >
+                  {showLabels ? 'Hide Labels' : 'Show Labels'}
+                </button>
+              </div>
+              
+              <div className="flex space-x-2">
+                <button
+                  onClick={() => setCurrentImageIndex(Math.max(0, currentImageIndex - 1))}
+                  disabled={currentImageIndex === 0}
+                  className="p-2 rounded-lg bg-gray-700 hover:bg-gray-600 disabled:opacity-50 disabled:cursor-not-allowed transition"
+                >
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+                  </svg>
+                </button>
+                <button
+                  onClick={() => setCurrentImageIndex(Math.min(condition.images.length - 1, currentImageIndex + 1))}
+                  disabled={currentImageIndex === condition.images.length - 1}
+                  className="p-2 rounded-lg bg-gray-700 hover:bg-gray-600 disabled:opacity-50 disabled:cursor-not-allowed transition"
+                >
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+            
+            <div className="relative image-container">
+              <img
+                src={currentImage.src}
+                alt={`${condition.name} - Image ${currentImageIndex + 1}`}
+                className="w-full h-auto"
+              />
+              <LabelOverlay labels={currentImage.labels} showLabels={showLabels} />
+            </div>
+            
+            {/* Thumbnail strip */}
+            <div className="p-4 border-t border-gray-700 overflow-x-auto">
+              <div className="flex space-x-2">
+                {condition.images.map((img, idx) => (
+                  <button
+                    key={idx}
+                    onClick={() => setCurrentImageIndex(idx)}
+                    className={`flex-shrink-0 w-20 h-20 rounded-lg overflow-hidden border-2 transition ${
+                      idx === currentImageIndex ? 'border-blue-500' : 'border-transparent opacity-60 hover:opacity-100'
+                    }`}
+                  >
+                    <img src={img.src} alt="" className="w-full h-full object-cover" />
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    };
+
+    // Quiz View
+    const QuizView = () => {
+      const [difficulty, setDifficulty] = useState(null);
+      const [currentQuestion, setCurrentQuestion] = useState(null);
+      const [selectedAnswer, setSelectedAnswer] = useState(null);
+      const [showResult, setShowResult] = useState(false);
+      const [score, setScore] = useState({ correct: 0, total: 0 });
+      const [quizImages, setQuizImages] = useState([]);
+      
+      const conditionKeys = Object.keys(conditionData);
+      
+      const generateQuestion = useCallback(() => {
+        // Pick random condition
+        const correctKey = conditionKeys[Math.floor(Math.random() * conditionKeys.length)];
+        const condition = conditionData[correctKey];
+        const imageIndex = Math.floor(Math.random() * condition.images.length);
+        
+        // Generate wrong answers
+        let options = [correctKey];
+        while (options.length < 4) {
+          const randomKey = conditionKeys[Math.floor(Math.random() * conditionKeys.length)];
+          if (!options.includes(randomKey)) {
+            options.push(randomKey);
+          }
+        }
+        // Shuffle options
+        options = options.sort(() => Math.random() - 0.5);
+        
+        setCurrentQuestion({
+          image: condition.images[imageIndex],
+          correctAnswer: correctKey,
+          options: options,
+          conditionName: condition.name
+        });
+        setSelectedAnswer(null);
+        setShowResult(false);
+      }, []);
+      
+      useEffect(() => {
+        if (difficulty) {
+          generateQuestion();
+        }
+      }, [difficulty, generateQuestion]);
+      
+      const handleAnswer = (answer) => {
+        setSelectedAnswer(answer);
+        setShowResult(true);
+        setScore(prev => ({
+          correct: prev.correct + (answer === currentQuestion.correctAnswer ? 1 : 0),
+          total: prev.total + 1
+        }));
+      };
+      
+      const getDifficultyDescription = (level) => {
+        switch(level) {
+          case 'easy': return 'Identify condition from labeled images';
+          case 'medium': return 'Identify condition from unlabeled images';
+          case 'hard': return 'Identify specific structures within images';
+          default: return '';
+        }
+      };
+      
+      if (!difficulty) {
+        return (
+          <div className="max-w-2xl mx-auto px-4 py-12">
+            <h1 className="text-3xl font-bold text-center mb-8">Quiz Mode</h1>
+            <p className="text-gray-400 text-center mb-8">Test your fundoscopy recognition skills</p>
+            
+            <div className="space-y-4">
+              {['easy', 'medium', 'hard'].map((level) => (
+                <button
+                  key={level}
+                  onClick={() => setDifficulty(level)}
+                  className={`w-full p-6 rounded-xl text-left transition hover:scale-102 ${
+                    level === 'easy' ? 'bg-green-600 hover:bg-green-500' :
+                    level === 'medium' ? 'bg-yellow-600 hover:bg-yellow-500' :
+                    'bg-red-600 hover:bg-red-500'
+                  }`}
+                >
+                  <h3 className="text-xl font-bold capitalize">{level}</h3>
+                  <p className="text-sm opacity-80 mt-1">{getDifficultyDescription(level)}</p>
+                </button>
+              ))}
+            </div>
+          </div>
+        );
+      }
+      
+      if (!currentQuestion) return <div className="text-center py-12">Loading...</div>;
+      
+      return (
+        <div className="max-w-4xl mx-auto px-4 py-6">
+          <div className="flex items-center justify-between mb-6">
+            <button
+              onClick={() => { setDifficulty(null); setScore({ correct: 0, total: 0 }); }}
+              className="flex items-center text-gray-400 hover:text-white transition"
+            >
+              <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+              </svg>
+              Change Difficulty
+            </button>
+            
+            <div className="bg-gray-800 px-4 py-2 rounded-lg">
+              <span className="text-green-400 font-bold">{score.correct}</span>
+              <span className="text-gray-400"> / {score.total}</span>
+            </div>
+          </div>
+          
+          <div className="bg-gray-800 rounded-2xl overflow-hidden mb-6">
+            <div className="p-4 border-b border-gray-700">
+              <h2 className="text-lg font-medium">What condition is shown in this image?</h2>
+            </div>
+            
+            <div className="relative">
+              <img
+                src={currentQuestion.image.src}
+                alt="Quiz question"
+                className="w-full h-auto"
+              />
+              {difficulty === 'easy' && (
+                <LabelOverlay labels={currentQuestion.image.labels} showLabels={true} />
+              )}
+            </div>
+          </div>
+          
+          <div className="grid grid-cols-2 gap-4 mb-6">
+            {currentQuestion.options.map((option) => {
+              const condition = conditionData[option];
+              let buttonClass = 'bg-gray-800 hover:bg-gray-700';
+              
+              if (showResult) {
+                if (option === currentQuestion.correctAnswer) {
+                  buttonClass = 'bg-green-600';
+                } else if (option === selectedAnswer && option !== currentQuestion.correctAnswer) {
+                  buttonClass = 'bg-red-600';
+                }
+              }
+              
+              return (
+                <button
+                  key={option}
+                  onClick={() => !showResult && handleAnswer(option)}
+                  disabled={showResult}
+                  className={`p-4 rounded-xl text-left transition ${buttonClass}`}
+                >
+                  <span className="font-medium">{condition.name}</span>
+                  {condition.fullName && (
+                    <span className="block text-sm text-gray-400">{condition.fullName}</span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+          
+          {showResult && (
+            <div className={`p-4 rounded-xl mb-6 ${
+              selectedAnswer === currentQuestion.correctAnswer ? 'bg-green-900/50' : 'bg-red-900/50'
+            }`}>
+              <p className="font-medium">
+                {selectedAnswer === currentQuestion.correctAnswer ? '✓ Correct!' : '✗ Incorrect'}
+              </p>
+              <p className="text-sm text-gray-300 mt-1">
+                The correct answer is: <strong>{currentQuestion.conditionName}</strong>
+              </p>
+            </div>
+          )}
+          
+          {showResult && (
+            <button
+              onClick={generateQuestion}
+              className="w-full bg-blue-600 hover:bg-blue-500 py-3 rounded-xl font-medium transition"
+            >
+              Next Question
+            </button>
+          )}
+        </div>
+      );
+    };
+
+    // Upload View with Annotation
+    const UploadView = () => {
+      const [image, setImage] = useState(null);
+      const [annotations, setAnnotations] = useState([]);
+      const [tool, setTool] = useState('arrow');
+      const [isDrawing, setIsDrawing] = useState(false);
+      const [currentPath, setCurrentPath] = useState([]);
+      const [labelText, setLabelText] = useState('');
+      const [pendingLabel, setPendingLabel] = useState(null);
+      const canvasRef = useRef(null);
+      const imageRef = useRef(null);
+      
+      const handleImageUpload = (e) => {
+        const file = e.target.files[0];
+        if (file) {
+          const reader = new FileReader();
+          reader.onload = (event) => {
+            setImage(event.target.result);
+            setAnnotations([]);
+          };
+          reader.readAsDataURL(file);
+        }
+      };
+      
+      const handleCanvasClick = (e) => {
+        if (!image) return;
+        
+        const rect = e.currentTarget.getBoundingClientRect();
+        const x = ((e.clientX - rect.left) / rect.width) * 100;
+        const y = ((e.clientY - rect.top) / rect.height) * 100;
+        
+        if (tool === 'arrow') {
+          if (!isDrawing) {
+            setIsDrawing(true);
+            setCurrentPath([{ x, y }]);
+          } else {
+            setAnnotations([...annotations, { type: 'arrow', points: [...currentPath, { x, y }] }]);
+            setIsDrawing(false);
+            setCurrentPath([]);
+          }
+        } else if (tool === 'circle') {
+          setAnnotations([...annotations, { type: 'circle', x, y, r: 3 }]);
+        } else if (tool === 'text') {
+          setPendingLabel({ x, y });
+        }
+      };
+      
+      const handleAddLabel = () => {
+        if (pendingLabel && labelText) {
+          setAnnotations([...annotations, { type: 'text', ...pendingLabel, text: labelText }]);
+          setPendingLabel(null);
+          setLabelText('');
+        }
+      };
+      
+      const handleSave = () => {
+        const savedImages = JSON.parse(localStorage.getItem('fundoscopyImages') || '[]');
+        const newImage = {
+          id: Date.now(),
+          original: image,
+          annotations: annotations,
+          createdAt: new Date().toISOString()
+        };
+        savedImages.push(newImage);
+        localStorage.setItem('fundoscopyImages', JSON.stringify(savedImages));
+        alert('Image saved successfully!');
+      };
+      
+      const clearAnnotations = () => {
+        setAnnotations([]);
+      };
+      
+      const undoAnnotation = () => {
+        setAnnotations(annotations.slice(0, -1));
+      };
+      
+      return (
+        <div className="max-w-4xl mx-auto px-4 py-6">
+          <h1 className="text-3xl font-bold mb-6">Upload & Annotate</h1>
+          
+          {!image ? (
+            <div className="border-2 border-dashed border-gray-600 rounded-2xl p-12 text-center">
+              <svg className="w-16 h-16 mx-auto text-gray-500 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+              </svg>
+              <p className="text-gray-400 mb-4">Upload a fundus image to annotate</p>
+              <label className="bg-blue-600 hover:bg-blue-500 px-6 py-3 rounded-xl cursor-pointer transition inline-block">
+                <input type="file" accept="image/*" onChange={handleImageUpload} className="hidden" />
+                Choose Image
+              </label>
+              <p className="text-sm text-gray-500 mt-4">or take a photo with your camera</p>
+              <label className="bg-gray-700 hover:bg-gray-600 px-6 py-3 rounded-xl cursor-pointer transition inline-block mt-2">
+                <input type="file" accept="image/*" capture="environment" onChange={handleImageUpload} className="hidden" />
+                Take Photo
+              </label>
+            </div>
+          ) : (
+            <>
+              <div className="bg-gray-800 rounded-xl p-4 mb-4">
+                <div className="flex flex-wrap gap-2 mb-4">
+                  <span className="text-gray-400 mr-2">Tools:</span>
+                  {[
+                    { id: 'arrow', label: 'Arrow' },
+                    { id: 'circle', label: 'Circle' },
+                    { id: 'text', label: 'Text Label' }
+                  ].map((t) => (
+                    <button
+                      key={t.id}
+                      onClick={() => setTool(t.id)}
+                      className={`px-4 py-2 rounded-lg text-sm transition ${
+                        tool === t.id ? 'bg-blue-600' : 'bg-gray-700 hover:bg-gray-600'
+                      }`}
+                    >
+                      {t.label}
+                    </button>
+                  ))}
+                  <div className="flex-1" />
+                  <button
+                    onClick={undoAnnotation}
+                    disabled={annotations.length === 0}
+                    className="px-4 py-2 rounded-lg text-sm bg-gray-700 hover:bg-gray-600 disabled:opacity-50 transition"
+                  >
+                    Undo
+                  </button>
+                  <button
+                    onClick={clearAnnotations}
+                    className="px-4 py-2 rounded-lg text-sm bg-gray-700 hover:bg-gray-600 transition"
+                  >
+                    Clear All
+                  </button>
+                </div>
+                
+                {tool === 'arrow' && isDrawing && (
+                  <p className="text-sm text-yellow-400 mb-2">Click endpoint to complete arrow</p>
+                )}
+              </div>
+              
+              {pendingLabel && (
+                <div className="bg-gray-800 rounded-xl p-4 mb-4 flex gap-2">
+                  <input
+                    type="text"
+                    value={labelText}
+                    onChange={(e) => setLabelText(e.target.value)}
+                    placeholder="Enter label text..."
+                    className="flex-1 bg-gray-700 px-4 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    autoFocus
+                  />
+                  <button
+                    onClick={handleAddLabel}
+                    className="bg-blue-600 hover:bg-blue-500 px-4 py-2 rounded-lg transition"
+                  >
+                    Add Label
+                  </button>
+                  <button
+                    onClick={() => setPendingLabel(null)}
+                    className="bg-gray-700 hover:bg-gray-600 px-4 py-2 rounded-lg transition"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              )}
+              
+              <div 
+                className="relative bg-gray-800 rounded-xl overflow-hidden cursor-crosshair"
+                onClick={handleCanvasClick}
+              >
+                <img ref={imageRef} src={image} alt="Uploaded" className="w-full h-auto" />
+                <svg className="absolute inset-0 w-full h-full pointer-events-none">
+                  {annotations.map((ann, idx) => {
+                    if (ann.type === 'arrow' && ann.points.length >= 2) {
+                      const start = ann.points[0];
+                      const end = ann.points[1];
+                      return (
+                        <g key={idx}>
+                          <defs>
+                            <marker id={`arrowhead-${idx}`} markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+                              <polygon points="0 0, 10 3.5, 0 7" fill="#ef4444" />
+                            </marker>
+                          </defs>
+                          <line
+                            x1={`${start.x}%`}
+                            y1={`${start.y}%`}
+                            x2={`${end.x}%`}
+                            y2={`${end.y}%`}
+                            stroke="#ef4444"
+                            strokeWidth="2"
+                            markerEnd={`url(#arrowhead-${idx})`}
+                          />
+                        </g>
+                      );
+                    } else if (ann.type === 'circle') {
+                      return (
+                        <circle
+                          key={idx}
+                          cx={`${ann.x}%`}
+                          cy={`${ann.y}%`}
+                          r="8"
+                          fill="none"
+                          stroke="#ef4444"
+                          strokeWidth="2"
+                        />
+                      );
+                    } else if (ann.type === 'text') {
+                      return (
+                        <foreignObject
+                          key={idx}
+                          x={`${ann.x}%`}
+                          y={`${ann.y}%`}
+                          width="150"
+                          height="30"
+                          style={{ overflow: 'visible' }}
+                        >
+                          <div className="bg-black/80 text-white px-2 py-1 rounded text-xs inline-block">
+                            {ann.text}
+                          </div>
+                        </foreignObject>
+                      );
+                    }
+                    return null;
+                  })}
+                  {/* Current drawing preview */}
+                  {isDrawing && currentPath.length > 0 && (
+                    <circle
+                      cx={`${currentPath[0].x}%`}
+                      cy={`${currentPath[0].y}%`}
+                      r="4"
+                      fill="#ef4444"
+                    />
+                  )}
+                </svg>
+              </div>
+              
+              <div className="flex gap-4 mt-4">
+                <button
+                  onClick={() => { setImage(null); setAnnotations([]); }}
+                  className="flex-1 bg-gray-700 hover:bg-gray-600 py-3 rounded-xl transition"
+                >
+                  Upload New Image
+                </button>
+                <button
+                  onClick={handleSave}
+                  className="flex-1 bg-green-600 hover:bg-green-500 py-3 rounded-xl transition"
+                >
+                  Save to My Images
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      );
+    };
+
+    // My Images View
+    const MyImagesView = () => {
+      const [images, setImages] = useState([]);
+      const [selectedImage, setSelectedImage] = useState(null);
+      
+      useEffect(() => {
+        const saved = JSON.parse(localStorage.getItem('fundoscopyImages') || '[]');
+        setImages(saved);
+      }, []);
+      
+      const deleteImage = (id) => {
+        const updated = images.filter(img => img.id !== id);
+        setImages(updated);
+        localStorage.setItem('fundoscopyImages', JSON.stringify(updated));
+        if (selectedImage?.id === id) setSelectedImage(null);
+      };
+      
+      if (images.length === 0) {
+        return (
+          <div className="max-w-4xl mx-auto px-4 py-12 text-center">
+            <svg className="w-24 h-24 mx-auto text-gray-600 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+            </svg>
+            <h2 className="text-2xl font-bold mb-2">No Saved Images</h2>
+            <p className="text-gray-400">Upload and annotate images to see them here</p>
+          </div>
+        );
+      }
+      
+      if (selectedImage) {
+        return (
+          <div className="max-w-4xl mx-auto px-4 py-6">
+            <button
+              onClick={() => setSelectedImage(null)}
+              className="flex items-center text-gray-400 hover:text-white mb-6 transition"
+            >
+              <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+              </svg>
+              Back to My Images
+            </button>
+            
+            <div className="bg-gray-800 rounded-2xl overflow-hidden">
+              <div className="p-4 border-b border-gray-700 flex justify-between items-center">
+                <span className="text-gray-400">
+                  Saved: {new Date(selectedImage.createdAt).toLocaleDateString()}
+                </span>
+                <button
+                  onClick={() => deleteImage(selectedImage.id)}
+                  className="text-red-400 hover:text-red-300 transition"
+                >
+                  Delete
+                </button>
+              </div>
+              
+              <div className="relative">
+                <img src={selectedImage.original} alt="Saved" className="w-full h-auto" />
+                <svg className="absolute inset-0 w-full h-full pointer-events-none">
+                  {selectedImage.annotations.map((ann, idx) => {
+                    if (ann.type === 'arrow' && ann.points.length >= 2) {
+                      const start = ann.points[0];
+                      const end = ann.points[1];
+                      return (
+                        <g key={idx}>
+                          <defs>
+                            <marker id={`arrow-saved-${idx}`} markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+                              <polygon points="0 0, 10 3.5, 0 7" fill="#ef4444" />
+                            </marker>
+                          </defs>
+                          <line
+                            x1={`${start.x}%`}
+                            y1={`${start.y}%`}
+                            x2={`${end.x}%`}
+                            y2={`${end.y}%`}
+                            stroke="#ef4444"
+                            strokeWidth="2"
+                            markerEnd={`url(#arrow-saved-${idx})`}
+                          />
+                        </g>
+                      );
+                    } else if (ann.type === 'circle') {
+                      return (
+                        <circle
+                          key={idx}
+                          cx={`${ann.x}%`}
+                          cy={`${ann.y}%`}
+                          r="8"
+                          fill="none"
+                          stroke="#ef4444"
+                          strokeWidth="2"
+                        />
+                      );
+                    } else if (ann.type === 'text') {
+                      return (
+                        <foreignObject
+                          key={idx}
+                          x={`${ann.x}%`}
+                          y={`${ann.y}%`}
+                          width="150"
+                          height="30"
+                          style={{ overflow: 'visible' }}
+                        >
+                          <div className="bg-black/80 text-white px-2 py-1 rounded text-xs inline-block">
+                            {ann.text}
+                          </div>
+                        </foreignObject>
+                      );
+                    }
+                    return null;
+                  })}
+                </svg>
+              </div>
+            </div>
+          </div>
+        );
+      }
+      
+      return (
+        <div className="max-w-6xl mx-auto px-4 py-6">
+          <h1 className="text-3xl font-bold mb-6">My Saved Images</h1>
+          
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+            {images.map((img) => (
+              <div
+                key={img.id}
+                className="bg-gray-800 rounded-xl overflow-hidden group cursor-pointer hover:ring-2 hover:ring-blue-500 transition"
+                onClick={() => setSelectedImage(img)}
+              >
+                <div className="aspect-square relative">
+                  <img src={img.original} alt="" className="w-full h-full object-cover" />
+                  <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition flex items-center justify-center">
+                    <span className="text-white font-medium">View</span>
+                  </div>
+                </div>
+                <div className="p-2">
+                  <p className="text-xs text-gray-400">
+                    {new Date(img.createdAt).toLocaleDateString()}
+                  </p>
+                  <p className="text-xs text-gray-500">
+                    {img.annotations.length} annotations
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      );
+    };
+
+    // Main App Component
+    const App = () => {
+      const [currentView, setCurrentView] = useState('home');
+      const [selectedCondition, setSelectedCondition] = useState(null);
+      
+      return (
+        <div className="min-h-screen bg-gray-900">
+          <Navigation 
+            currentView={currentView} 
+            setCurrentView={setCurrentView}
+            setSelectedCondition={setSelectedCondition}
+          />
+          
+          {currentView === 'home' && (
+            <HomeView setSelectedCondition={setSelectedCondition} setCurrentView={setCurrentView} />
+          )}
+          {currentView === 'detail' && selectedCondition && (
+            <DetailView 
+              conditionKey={selectedCondition} 
+              setCurrentView={setCurrentView}
+              setSelectedCondition={setSelectedCondition}
+            />
+          )}
+          {currentView === 'quiz' && <QuizView />}
+          {currentView === 'upload' && <UploadView />}
+          {currentView === 'myImages' && <MyImagesView />}
+        </div>
+      );
+    };
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
